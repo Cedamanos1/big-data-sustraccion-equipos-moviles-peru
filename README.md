@@ -92,6 +92,10 @@ unset OSIPTEL_HOME                           # volver a trabajar con los datos r
 O bien abrir `notebooks/Pipeline_OSIPTEL_v2.ipynb` en JupyterLab y ejecutar las celdas en orden.
 Para usar HDFS: `export OSIPTEL_LAKE_URI=hdfs:///user/grupo11/osiptel` antes de ejecutar.
 
+## 3b. Despliegue en AWS
+
+El mismo código corre en AWS (us-east-2) con tres buckets S3, una EC2 y Athena. Pasos, scripts y límites: [`nube/README_NUBE.md`](nube/README_NUBE.md). Variables: `OSIPTEL_S3_BRONZE`, `OSIPTEL_S3_SILVER`, `OSIPTEL_S3_GOLD`; sin ellas todo sigue local. Intermediario entre fuentes y Bronze: `python src/streaming_bronze.py [--continuo] [--procesar]`. Diagrama: `docs/diagramas/despliegue_aws.png`.
+
 ## 4. Resultados principales (corrida del 06/11/2026, VM Debian 12 · 4 vCPU · 6.7 GB RAM)
 
 | Resultado | Valor | Evidencia |

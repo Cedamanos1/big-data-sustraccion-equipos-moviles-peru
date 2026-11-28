@@ -78,7 +78,7 @@ def arquitectura():
     L.nodo("q", nx(3), ny(1), NW, NH, ["quarantine/", "rechazos"], "dato")
     L.nodo("ct", nx(3), ny(2), NW, NH, ["_control/cargas", "bitácora"], "proc")
     L.nodo("gj", nx(4), ny(0), NW, NH, ["gold.py", "JOIN"], "proc")
-    L.nodo("go", nx(4), ny(1), NW, NH, ["gold/", "hechos + dim."], "dato")
+    L.nodo("go", nx(4), ny(1), NW, NH, ["gold/ (lakehouse)", "hechos + dimensiones", "Parquet + Snappy"], "dato")
     L.nodo("an", nx(4), ny(2), NW, NH, ["an_* tablas", "Spark SQL"], "dato")
     L.nodo("mo", nx(5), ny(0), NW, NH, ["modelo.py", "scikit-learn"], "uso")
     L.nodo("db", nx(5), ny(1), NW, NH, ["Tablero", "HTML estático"], "uso")
@@ -97,39 +97,101 @@ def arquitectura():
         L.texto(x + 34, ly + 15, t, 17); x += 36 + len(t)*9 + 26
     L.texto(x, ly + 15, "Trazo discontinuo: alternativa evaluada", 17)
     L.H = ly + 40
-    L.guardar("arquitectura_lr")
+    L.guardar("arquitectura")
 
 
 def despliegue():
-    CW, GAP, X0, NW, NH = 188, 26, 16, 164, 92
+    """Diagrama de despliegue por CAPAS: la misma estructura del diseño, con el producto de cada capa."""
+    CW, GAP, X0, NW, NH = 200, 18, 16, 182, 100
     cx = [X0 + i*(CW + GAP) for i in range(6)]
     W = cx[-1] + CW + X0
-    L = Lienzo(W, 560)
-    L.caja(X0, 14, W - 2*X0, 190, "RUTA ELEGIDA · ON-PREMISE · máquina virtual VirtualBox · Debian 12 · 4 vCPU · 6.7 GB RAM", fill="#f7f7f5", stroke="#9a9a94")
-    L.caja(X0, 292, W - 2*X0, 190, None, dashed=True, fill="#fbfbfa", stroke="#52514e")
-    L.texto(W/2, 470, "EQUIVALENTE EN LA NUBE · AWS us-east-1 · USD 0.22 al mes (estimado, no desplegado)", 19, anchor="middle", color="#1f3a5f", bold=True)
+    L = Lienzo(W, 700)
     nx = lambda i: cx[i] + (CW - NW)/2
-    y1, y2 = 62, 340
-    L.nodo("o", nx(0), y1, NW, NH, ["datosabiertos", "gob.pe (OSIPTEL)", "XLSX / CSV"], "fuente")
-    L.nodo("sp", nx(1), y1, NW, NH, ["Apache Spark 3.5.1", "local · Python 3.11", "OpenJDK 17"], "proc")
-    L.nodo("dl", nx(2), y1, NW, NH, ["Data lake en disco", "Parquet + Snappy", "RAW · SILVER · GOLD"], "dato")
-    L.nodo("sq", nx(3), y1, NW, NH, ["Spark SQL y MLlib", "tablas an_*", "modelo"], "proc")
-    L.nodo("gp", nx(4), y1, NW, NH, ["GitHub Pages", "tablero HTML", "(repo + Actions)"], "uso")
-    L.nodo("u", nx(5), y1, NW, NH, ["Usuario: DFI", "OSIPTEL", "navegador web"], "fuente")
-    L.nodo("gl", nx(1), y2, NW, NH, ["AWS Glue", "ETL Spark", "sin servidor"], "nube", dashed=True)
-    L.nodo("s3", nx(2), y2, NW, NH, ["Amazon S3", "data lake", "+ Glue Data Catalog"], "nube", dashed=True)
-    L.nodo("at", nx(3), y2, NW, NH, ["Amazon Athena", "consultas SQL", "sobre S3"], "nube", dashed=True)
-    L.nodo("sw", nx(4), y2, NW, NH, ["Amazon S3", "sitio web estático", "(tablero)"], "nube", dashed=True)
-    for a, b in [("o", "sp"), ("sp", "dl"), ("dl", "sq"), ("sq", "gp"), ("gp", "u")]:
+    capas = ["FUENTES", "INGESTA", "BRONZE", "SILVER", "GOLD", "CONSUMO"]
+    # --- banda on-premise (lo implementado)
+    L.caja(X0, 12, W - 2*X0, 300, "ON-PREMISE (IMPLEMENTADO) · VM VirtualBox · Debian 12 · 4 vCPU · 6.7 GB RAM", fill="#f7f7f5", stroke="#9a9a94", fs=19)
+    for i, c in enumerate(capas):
+        L.texto(cx[i] + CW/2, 66, c, 18, anchor="middle", color="#7a7a74", bold=True)
+    y1, y2 = 78, 196
+    L.nodo("f", nx(0), y1, NW, NH, ["datosabiertos.gob.pe", "OSIPTEL", "XLSX · CSV"], "fuente")
+    L.nodo("in", nx(1), y1, NW, NH, ["Ingesta por lotes", "Python 3.11 · pandas", "ingesta.py + SHA-256"], "proc")
+    L.nodo("br", nx(2), y1, NW, NH, ["RAW + STAGING", "archivos en disco", "(ext4 de la VM)"], "dato")
+    L.nodo("si", nx(3), y1, NW, NH, ["Apache Spark 3.5.1", "PySpark local", "Parquet + Snappy"], "proc")
+    L.nodo("go", nx(4), y1, NW, NH, ["Spark SQL · gold.py", "hechos + dimensiones", "tablas an_*"], "dato")
+    L.nodo("co", nx(5), y1, NW, NH, ["Tablero HTML / JS", "GitHub Pages", "(repo + Actions)"], "uso")
+    L.nodo("f2", nx(0), y2, NW, NH, ["Archivo nuevo", "de cada publicación", "(descarga manual)"], "fuente")
+    L.nodo("in2", nx(1), y2, NW, NH, ["Carga incremental", "incremental.py", "solo meses nuevos"], "proc")
+    L.nodo("br2", nx(2), y2, NW, NH, ["Bitácora", "_control/cargas", "(historial de cargas)"], "dato")
+    L.nodo("si2", nx(3), y2, NW, NH, ["QUARANTINE", "registros rechazados", "con su motivo"], "dato")
+    L.nodo("go2", nx(4), y2, NW, NH, ["Modelo exportado", "scikit-learn · joblib", "(MLlib: alternativa)"], "proc")
+    L.nodo("co2", nx(5), y2, NW, NH, ["Usuario: DFI", "OSIPTEL", "navegador web"], "fuente")
+    for a, b in [("f", "in"), ("in", "br"), ("br", "si"), ("si", "go"), ("go", "co")]:
         L.flecha(a, b)
-    L.flecha("gl", "s3"); L.flecha("s3", "at"); L.flecha("at", "sw")
-    for a, b in [("sp", "gl"), ("dl", "s3"), ("sq", "at"), ("gp", "sw")]:
-        L.flecha(a, b, ("b", "t"), dashed=True, both=True)
-    for i, t in enumerate(["Equivalencia:", "el mismo código;", "solo cambia", "OSIPTEL_LAKE_URI", "(disco → s3a://)"]):
-        L.texto(cx[0] + CW/2, 332 + i*24, t, 18, anchor="middle", color="#1f3a5f", bold=(i == 0))
-    L.texto(W/2, 530, "Costos y supuestos de la nube: §2.4 (AWS Pricing Calculator, Figura 3).", 16, anchor="middle")
-    L.H = 548
+    L.flecha("f2", "f", ("t", "b")); L.flecha("in", "in2", ("b", "t"), both=True)
+    L.flecha("br", "br2", ("b", "t"), both=True); L.flecha("si", "si2", ("b", "t"))
+    L.flecha("go", "go2", ("b", "t"), both=True); L.flecha("co", "co2", ("b", "t"), both=True)
+    # --- banda nube (equivalente, no desplegado)
+    L.caja(X0, 326, W - 2*X0, 190, None, dashed=True, fill="#fbfbfa", stroke="#52514e")
+    L.texto(W/2, 352, "EQUIVALENTE EN LA NUBE (estimado, no desplegado) · AWS us-east-1: USD 0.22 al mes · Google Cloud: mismo diseño", 18, anchor="middle", color="#1f3a5f", bold=True)
+    y3 = 370
+    nube = [("n1", 1, ["AWS: Glue (Python)", "GCP: Cloud Run job", "+ programador"]),
+            ("n2", 2, ["AWS: Amazon S3", "GCP: Cloud Storage", "(raw / staging)"]),
+            ("n3", 3, ["AWS: Glue (Spark)", "GCP: Dataproc", "Serverless"]),
+            ("n4", 4, ["AWS: S3 + Athena", "GCP: Cloud Storage", "+ BigQuery"]),
+            ("n5", 5, ["AWS: S3 estático", "GCP: Looker Studio", "o Cloud Storage"])]
+    for k, c, t in nube:
+        L.nodo(k, nx(c), y3, NW, 124, t, "nube", dashed=True)
+    for i, t in enumerate(["Equivalencia:", "el mismo código;", "solo cambia", "OSIPTEL_LAKE_URI", "(disco → s3a:// o gs://)"]):
+        L.texto(cx[0] + CW/2, 392 + i*24, t, 17, anchor="middle", color="#1f3a5f", bold=(i == 0))
+    # --- evolución (no implementada)
+    L.caja(X0, 530, W - 2*X0, 108, None, dashed=True, fill="#fffdf5", stroke="#b08900")
+    L.texto(W/2, 560, "EVOLUCIÓN SI LA FUENTE FUERA CONTINUA (no implementada)", 18, anchor="middle", color="#7a5c00", bold=True)
+    L.texto(W/2, 590, "Fuente → Apache Kafka (AWS MSK · Google Pub/Sub) → Spark Structured Streaming → BRONZE   (arquitectura Kappa)", 18, anchor="middle")
+    L.texto(W/2, 618, "Hoy no se necesita: OSIPTEL publica archivos cada trimestre, así que se usan lotes incrementales (decisión D-21).", 17, anchor="middle", color="#52514e")
+    L.texto(W/2, 672, "Costos y supuestos de la nube: §2.4 (AWS Pricing Calculator, Figura 3). Elaboración propia.", 16, anchor="middle")
+    L.H = 690
     L.guardar("despliegue")
 
 
-arquitectura(); despliegue()
+def despliegue_aws():
+    """Despliegue implementado en AWS (us-east-2): mismas capas de la arquitectura, con el intermediario de cada conexión."""
+    NW, NH, GAP, X0 = 190, 112, 32, 18
+    cx = [X0 + i*(NW + GAP) for i in range(9)]
+    W = cx[-1] + NW + X0
+    L = Lienzo(W, 520)
+    L.caja(X0-8, 12, W-2*X0+16, 440, "Despliegue en AWS (us-east-2) · cada conexión (1 a 8) pasa por un intermediario", fill="#f7f7f5", stroke="#9a9a94", fs=20)
+    tit = ["FUENTES", "INTERMEDIARIO", "BRONZE", "INTERMEDIARIO", "SILVER", "INTERMEDIARIO", "GOLD", "INTERMEDIARIO", "CONSUMO"]
+    for i, t in enumerate(tit):
+        L.texto(cx[i] + NW/2, 68, t, 15, anchor="middle", color="#7a7a74", bold=True)
+    y1, y2 = 84, 262
+    def n(k, i, y, l, t):
+        L.nodo(k, cx[i], y, NW, NH, l, t, fs=17)
+    n("f", 0, y1, ["Portal OSIPTEL", "(externo)", "descarga y carga a S3"], "fuente")
+    n("i1", 1, y1, ["Spark Structured", "Streaming (EC2)", "streaming_bronze.py"], "proc")
+    n("br", 2, y1, ["Amazon S3 · bronze", "raw/ originales", "archivos_llegados"], "dato")
+    n("i2", 3, y1, ["PySpark 3.5.1", "transform.py (EC2)", "lee/escribe s3a://"], "proc")
+    n("si", 4, y1, ["Amazon S3 · silver", "Parquet + Snappy"], "dato")
+    n("i3", 5, y1, ["PySpark (EC2)", "gold.py", "hechos y dimensiones"], "proc")
+    n("go", 6, y1, ["Amazon S3 · gold", "Parquet + Snappy"], "dato")
+    n("i4", 7, y1, ["Amazon Athena", "+ Glue Data Catalog", "athena_ddl.py"], "proc")
+    n("co", 8, y1, ["Consulta SQL", "(Athena)", "usuario: DFI"], "uso")
+    n("cr", 1, y2, ["Checkpoint", "S3 _checkpoints/", "(qué archivos ya vio)"], "dato")
+    n("bi", 3, y2, ["Bitácora", "_control/cargas", "escrita por incremental.py"], "dato")
+    n("q", 4, y2, ["QUARANTINE", "quarantine/", "(bucket silver)"], "dato")
+    n("mo", 6, y2, ["Modelo exportado", "modelo.py · joblib", "S3 gold/evidencia/"], "proc")
+    n("ta", 8, y2, ["Tablero HTML", "S3 gold/consumo/", "URL prefirmada"], "uso")
+    for a, b in [("f", "i1"), ("i1", "br"), ("br", "i2"), ("i2", "si"), ("si", "i3"), ("i3", "go"), ("go", "i4"), ("i4", "co")]:
+        L.flecha(a, b)
+    L.flecha("i1", "cr", ("b", "t"), both=True); L.flecha("i2", "bi", ("b", "t")); L.flecha("si", "q", ("b", "t"))
+    L.flecha("go", "mo", ("b", "t"), both=True); L.flecha("co", "ta", ("b", "t"))
+    for k in range(8):  # número de cada conexión, sobre la flecha
+        L.texto(cx[k] + NW + GAP/2, y1 + NH/2 - 12, str(k + 1), 15, anchor="middle", color="#1f3a5f", bold=True)
+    L.texto(W/2, 412, "Común: EC2 m7i-flex.large (Amazon Linux 2023 · 2 vCPU · 8 GB), acceso por Session Manager, rol de IAM sin claves · buckets cifrados (SSE-S3), sin acceso público · alerta de presupuesto.", 16, anchor="middle")
+    L.caja(X0-8, 466, W-2*X0+16, 44, None, dashed=True, fill="#fffdf5", stroke="#b08900")
+    L.texto(W/2, 494, "Evolución (no implementada): Kafka o Kinesis como productor continuo si la fuente emitiera eventos · Glue o EMR Serverless · EventBridge para disparar el stream.", 16, anchor="middle", color="#7a5c00")
+    L.H = 524
+    L.guardar("despliegue_aws")
+
+
+
+arquitectura(); despliegue(); despliegue_aws()

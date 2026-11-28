@@ -8,7 +8,7 @@ Objetivo: mostrar que **los datos nuevos entran al pipeline, se reflejan en el t
 cd ~/big-data-sustraccion-equipos-moviles-peru
 source ~/BigData_UPAO/bigdata_env/bin/activate      # el prompt debe empezar con (bigdata_env)
 export SPARK_DRIVER_MEMORY=3g
-git pull && python -m unittest discover -s tests 2>&1 | tail -3     # Ran 59 tests ... OK
+git pull && python -m unittest discover -s tests 2>&1 | tail -3     # Ran 75 tests ... OK
 export OSIPTEL_HOME="$PWD/demo"
 python src/demo_incremental.py preparar               # datos recortados: robos hasta ago-2025, reclamos hasta jul-2025
 python src/pipeline.py 2>&1 | grep -v '"meses":'      # carga inicial (≈ 2 min): entrena y exporta el modelo. Dejarla ya corrida.
@@ -21,7 +21,7 @@ Tener abiertos: `docs/index.html` real (o la URL de GitHub Pages), la Figura 1 (
 | # | Minutos | Qué decir | Qué mostrar |
 |---|---|---|---|
 | 1 | 1 | **El problema.** Se sustraen unos 110 mil equipos móviles al mes entre las cuatro operadoras y se recuperan muy pocos (5 a 10 de cada 100, según operadora). OSIPTEL necesita saber a qué operadora supervisar primero. | Tablero (`docs/index.html`): tarjetas de prioridad, Movistar y Entel «Prioritaria» |
-| 2 | 2 | **La arquitectura.** Fuentes → RAW/STAGING (Bronze) → SILVER y QUARANTINE (Silver) → GOLD y tablas analíticas (Gold) → modelo y tablero. Ruta **on-premise** (VM Debian, Spark local); equivalente en AWS estimado en USD 0.22 al mes. | Figuras 1 y 2 del informe; tabla de equivalencia Bronze/Silver/Gold |
+| 2 | 2 | **La arquitectura.** Fuentes → RAW/STAGING (Bronze) → SILVER y QUARANTINE (Silver) → GOLD y tablas analíticas (Gold) → modelo y tablero. Entre cada capa hay un intermediario: **Spark Structured Streaming** (fuentes → Bronze), PySpark (Bronze → Silver → Gold) y Athena (Gold → consumo). Desplegado en **AWS us-east-2** (S3, EC2, Athena, Glue Data Catalog); se desarrolló en una VM Debian. | Figura 2 del informe (conexiones 1 a 8); tablas de intermediarios y de contrato entre capas |
 | 3 | 1 | **Estado inicial.** El lake tiene datos hasta ago-2025 (robos) y jul-2025 (reclamos). La bitácora registra la carga inicial. | `python src/pipeline.py --estado 2>&1 \| tail -25` |
 | 4 | 2 | **Llegan datos nuevos.** «OSIPTEL publicó los archivos completos.» Se corre el mismo comando, sin opciones. | `python src/demo_incremental.py llegan-datos`  y luego  `python src/pipeline.py 2>&1 \| grep -v '"meses":'` |
 | 5 | 1 | **Qué pasó.** El modelo **ya estaba entrenado y exportado**: no se reentrena, se aplica a los datos nuevos que recorrieron todas las capas. Modo incremental: 71 filas nuevas de robos y 16 722 de reclamos; cobertura sin cambios (misma huella SHA-256, no se procesa); solo 6 meses de GOLD recalculados; SILVER y GOLD conservan la historia. | Líneas `[INCREMENTAL]`, `gold_meses_recalculados` y `[MODELO] modelo ya entrenado… se aplica a los datos nuevos, sin reentrenar` |
@@ -40,7 +40,8 @@ unset OSIPTEL_HOME
 
 ## Preguntas probables
 
-- **¿Por qué on-premise y no nube?** Decisión D-01 (detalle en §2.4): el costo no es el argumento (en la nube sería USD 0.22 al mes); el problema cabe en una sola máquina (Spark local aguantó 300× el volumen), el entorno es reproducible y el código es portable (se cambia `OSIPTEL_LAKE_URI`). Se acepta que la nube es más rápida de poner en marcha y escala sin armar un clúster; se migraría si el volumen, la disponibilidad o los usuarios lo exigieran.
+- **¿Por qué AWS y no on-premise?** Decisión D-23 (reemplaza a D-01): no es por volumen ni por costo (cabría en una sola máquina). Es por almacenamiento durable y compartido con versionado, Athena como motor SQL sobre Gold sin servidores, seguridad con IAM y cifrado, y la recomendación del docente. Se eligió EC2 y no Glue porque no obliga a reescribir la E/S de archivos. La corrida en AWS dio las mismas cifras que la VM (276 008 filas; pronóstico de feb-2026: 111 810).
+- **¿Dónde está el streaming?** Entre las fuentes y Bronze: `src/streaming_bronze.py` (Spark Structured Streaming con checkpoint en S3, D-22). Es de baja frecuencia porque OSIPTEL publica por trimestre; Kafka queda como evolución no implementada (D-21).
 - **¿Por qué MLlib no es el modelo final?** Rinde igual con unas 600 filas y tarda unos 10 minutos frente a unos 40 segundos. Con millones de filas sí convendría; el código ya está probado.
 - **¿Reentrenan el modelo con cada dato nuevo?** No. El modelo se entrena una vez con toda la historia y se exporta (`docs/evidencia/modelo_gb_h1.joblib`); con datos nuevos se carga y se aplica (menos de 1 s). Reentrenar es una orden explícita: `python src/pipeline.py --reentrenar` (decisión D-20); se haría si el MAPE supera 8 %.
 - **¿Cómo sabe qué es «nuevo»?** Compara los meses del archivo contra los que ya están en SILVER y usa una huella SHA-256 para descartar archivos idénticos. Detecta incluso un mes que llega tarde.
