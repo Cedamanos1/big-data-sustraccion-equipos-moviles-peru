@@ -104,11 +104,7 @@ class TestStreaming(unittest.TestCase):
         self.assertEqual(sb.fuente_de("file:/otra/ruta/x.csv"), "")
 
     def test_ingesta_usa_la_version_mas_reciente(self):
-        try:
-            import ingesta
-        except ModuleNotFoundError:
-            self.skipTest('requiere pandas')
-        import tempfile, time
+        import tempfile, time, ingesta
         from pathlib import Path
         with tempfile.TemporaryDirectory() as d:
             d = Path(d); a, b = d / "2025T4.xlsx", d / "2026T1.xlsx"
@@ -117,3 +113,48 @@ class TestStreaming(unittest.TestCase):
             self.assertEqual(ingesta._ultimo(d, "*.xlsx").name, "2026T1.xlsx")
             with self.assertRaises(FileNotFoundError):
                 ingesta._ultimo(d, "*.csv")
+
+
+class TestOrquestacionYLogs(unittest.TestCase):
+    """Lotes para CloudWatch Logs y sintaxis de los scripts de orquestación (sin AWS)."""
+    def setUp(self):
+        self.c, self.n = cargar(VARS)
+
+    def tearDown(self):
+        cargar({})
+
+    def test_eventos_log_omite_vacias_y_trunca(self):
+        lotes = self.n.eventos_log(["hola", "", "   ", "x" * 5000], 1000)
+        self.assertEqual(len(lotes), 1)
+        self.assertEqual([e["message"][:4] for e in lotes[0]], ["hola", "xxxx"])
+        self.assertEqual(len(lotes[0][1]["message"]), 2000)
+        self.assertTrue(all(e["timestamp"] == 1000 for e in lotes[0]))
+
+    def test_eventos_log_respeta_limites_de_lote(self):
+        lotes = self.n.eventos_log([f"linea {i}" for i in range(12)], 1, max_eventos=5)
+        self.assertEqual([len(l) for l in lotes], [5, 5, 2])
+        lotes = self.n.eventos_log(["a" * 100] * 10, 1, max_bytes=300)
+        self.assertTrue(all(len(l) <= 2 for l in lotes))
+        self.assertEqual(sum(len(l) for l in lotes), 10)
+
+    def test_enviar_log_arma_los_comandos(self):
+        import tempfile
+        with tempfile.TemporaryDirectory() as d:
+            f = os.path.join(d, "corrida-20261130-100000.log")
+            __import__("pathlib").Path(f).write_text("[CORRIDA] inicio\n[CORRIDA] OK\n", encoding="utf-8")
+            cmds = self.n.enviar_log(f, simular=True)
+        self.assertEqual(cmds[0][:3], ["aws", "logs", "create-log-stream"])
+        self.assertEqual(cmds[1][:3], ["aws", "logs", "put-log-events"])
+        self.assertIn("corrida-20261130-100000", cmds[1])          # un flujo por corrida
+        self.assertIn("/osiptel-g11/corridas", cmds[1])
+        self.assertIn("us-east-2", cmds[1])
+
+    def test_scripts_de_nube_tienen_sintaxis_valida(self):
+        import glob, shutil, subprocess
+        if not shutil.which("bash"):
+            self.skipTest("bash no disponible")
+        scripts = glob.glob(os.path.join(os.path.dirname(__file__), "..", "nube", "*.sh"))
+        self.assertGreaterEqual(len(scripts), 5)
+        for s in scripts:
+            r = subprocess.run(["bash", "-n", s], capture_output=True, text=True)
+            self.assertEqual(r.returncode, 0, f"{os.path.basename(s)}: {r.stderr}")

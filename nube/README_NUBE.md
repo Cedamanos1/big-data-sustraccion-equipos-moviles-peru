@@ -65,10 +65,24 @@ y el modelo se aplica sin reentrenar. Prueba en Athena que el mes nuevo aparece 
 ## 8. Apagar
 EC2 → Detener instancia al terminar cada sesión. S3 y Athena cobran solo por uso (centavos con este volumen).
 
+## 9. Orquestación y monitoreo (opcional, se agrega sobre lo anterior)
+Flujo: **subir un archivo a `bronze/raw/` → S3 → EventBridge → Lambda → enciende la EC2 → servicio systemd → stream + pipeline incremental → log a CloudWatch → la EC2 se apaga sola.**
+```bash
+# 1) CloudShell, una vez (Lambda mínima, regla de EventBridge, grupo de logs, métrica y alarma; el correo es opcional)
+bash nube/orquestacion.sh tu_correo@upao.edu.pe
+# 2) Session Manager, dentro de la EC2, una vez
+cd ~/proyecto && git pull --ff-only && bash nube/instalar_servicio.sh
+```
+Prueba: detén la instancia (`aws ec2 stop-instances …`), sube a `bronze/raw/<fuente>/` un archivo **con nombre nuevo** y espera 1-2 minutos: la instancia pasa a *running* sola.
+Mira el avance en CloudWatch → Log groups → `/osiptel-g11/corridas` (un flujo por corrida) o con `journalctl -u osiptel-corrida -f` dentro de la EC2.
+La corrida hace dos pasadas (la segunda, 5 min después, por si llegó otro archivo) y apaga la instancia, salvo que haya una sesión de Session Manager abierta
+o exista el archivo `.no_apagar` en la raíz del repo. Si una corrida falla, el log contiene `[CORRIDA] FALLO` y salta la alarma `osiptel-g11-corrida-fallida`.
+La Lambda solo tiene permiso para encender esa instancia. Costo: centavos (Lambda, EventBridge y CloudWatch con este volumen entran en la capa gratuita o cuestan menos de USD 0,10).
+
 ## Límites conocidos (decirlos en la sustentación)
 - La descarga desde el portal es manual: el portal de OSIPTEL publica una carpeta de SharePoint, no URLs directas.
 - El incremental detecta archivos/meses nuevos, no correcciones a meses ya cargados.
-- Sin orquestador: el pipeline se lanza a mano (cron o EventBridge quedan como evolución).
+- La orquestación (paso 9) reacciona a archivos nuevos; no hay un orquestador de flujos con dependencias (Step Functions, MWAA/Airflow o Glue Workflows quedan como evolución). Si un archivo llega justo mientras la instancia se está apagando, no se procesa hasta el siguiente encendido.
 - El stream es de baja frecuencia (OSIPTEL publica por trimestre): se usa Structured Streaming por su checkpoint incremental, no por latencia. Kafka/Kinesis quedan como evolución si hubiera un productor continuo.
 - Si se sube un archivo con el MISMO nombre que uno ya visto, el stream no lo vuelve a detectar (rastrea por ruta); usar un nombre nuevo. El SHA-256 de la ingesta sigue siendo la compuerta que decide si hay datos nuevos.
 - Para reprocesar todo desde cero: borrar `s3://<bronze>/_checkpoints/llegadas`.

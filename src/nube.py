@@ -11,8 +11,9 @@ Uso:
     python src/nube.py bajar-raw             # trae los originales a la EC2
     python src/nube.py estado                # lista lo que hay en cada bucket
     python src/nube.py url-tablero           # URL prefirmada (vence en 1 h) para ver el tablero sin hacer público el bucket
+    python src/nube.py log-cloudwatch <log>  # envía el log de una corrida a CloudWatch Logs (lo usa nube/corrida_automatica.sh)
 """
-import subprocess, sys
+import json, os, subprocess, sys, tempfile, time
 from pathlib import Path
 
 from config import RAW, STAGING, EVIDENCIA, TABLERO, S3_BRONZE, S3_GOLD, REGION, ES_NUBE
@@ -67,6 +68,47 @@ def url_tablero(segundos=3600):
                       "--expires-in", str(segundos), "--region", REGION]).strip()
 
 
+GRUPO_LOGS = os.environ.get("OSIPTEL_LOG_GROUP", "/osiptel-g11/corridas")
+
+
+def eventos_log(lineas, ahora_ms, max_eventos=5000, max_bytes=700_000, max_linea=2000):
+    """Parte las líneas de un log en lotes válidos para `put-log-events` (función pura, se prueba sin AWS).
+    CloudWatch rechaza mensajes vacíos y lotes de más de 10 000 eventos o ~1 MB: se usa un margen."""
+    lotes, actual, bytes_ = [], [], 0
+    for linea in lineas:
+        msg = linea.rstrip("\r\n")[:max_linea]
+        if not msg.strip():
+            continue
+        tam = len(msg.encode("utf-8")) + 26          # 26 bytes de cabecera por evento, según la documentación de la API
+        if actual and (len(actual) >= max_eventos or bytes_ + tam > max_bytes):
+            lotes.append(actual); actual, bytes_ = [], 0
+        actual.append({"timestamp": int(ahora_ms), "message": msg}); bytes_ += tam
+    if actual:
+        lotes.append(actual)
+    return lotes
+
+
+def enviar_log(archivo, grupo=None, simular=False):
+    """Sube un archivo de log a CloudWatch Logs: un flujo por corrida, con el nombre del archivo."""
+    grupo = grupo or GRUPO_LOGS
+    flujo = Path(archivo).stem
+    lineas = Path(archivo).read_text(encoding="utf-8", errors="replace").splitlines()
+    lotes = eventos_log(lineas, time.time() * 1000)
+    base = ["--region", REGION, "--log-group-name", grupo, "--log-stream-name", flujo]
+    cmds = [["aws", "logs", "create-log-stream", *base]]
+    with tempfile.TemporaryDirectory() as tmp:
+        for i, lote in enumerate(lotes):
+            f = Path(tmp) / f"lote{i}.json"; f.write_text(json.dumps(lote), encoding="utf-8")
+            cmds.append(["aws", "logs", "put-log-events", *base, "--log-events", f"file://{f}"])
+            if not simular:
+                if i == 0:
+                    subprocess.run(cmds[0], capture_output=True, text=True)      # si el flujo ya existe, se ignora
+                _ejecutar(cmds[-1])
+        if not lotes and not simular:
+            subprocess.run(cmds[0], capture_output=True, text=True)
+    return cmds
+
+
 def estado():
     for b in (S3_BRONZE, S3_GOLD):
         print(f"--- s3://{b}/ ---")
@@ -86,5 +128,7 @@ if __name__ == "__main__":
         estado()
     elif accion == "url-tablero":
         print(url_tablero())
+    elif accion == "log-cloudwatch" and len(sys.argv) > 2:
+        enviar_log(sys.argv[2]); print(f"[NUBE] log enviado a CloudWatch Logs ({GRUPO_LOGS})")
     else:
         sys.exit(__doc__)

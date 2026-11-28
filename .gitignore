@@ -1,6 +1,6 @@
 # datos: se descargan de la fuente oficial (ver README §2)
-data/raw/*/*
-!data/raw/*/.gitkeep
+data/raw/**
+!data/raw/**/.gitkeep
 data/staging/
 data/lake/
 **/_benchmark/
@@ -17,7 +17,10 @@ spark-warehouse/
 metastore_db/
 derby.log
 
-# carpeta de la demostración incremental
+# carpeta de la demostración incremental (datos reales recortados; se regenera con src/demo_incremental.py)
 demo/
 .venv/
-data/checkpoints/
+
+# EC2: entorno virtual y logs de las corridas automáticas
+.venv/
+logs/
