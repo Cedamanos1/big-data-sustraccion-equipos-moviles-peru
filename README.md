@@ -2,7 +2,7 @@
 ![Pruebas](https://github.com/Cedamanos1/big-data-sustraccion-equipos-moviles-peru/actions/workflows/pruebas.yml/badge.svg)
 
 Proyecto integrador · Big Data y Analítica de Datos · UPAO 2026-20 · Grupo 11
-Ruta de despliegue: **On-premise** (Apache Spark 3.5.1 en VM local, JupyterLab; HDFS opcional).
+Ruta de despliegue: **Nube** (AWS, us-east-2: S3, EC2 y Athena). El mismo código se puede ejecutar también en una VM local con Apache Spark 3.5.1 y JupyterLab (ver sección 3).
 
 **Problema:** en 2025 se reportaron 1 462 490 equipos sustraídos (≈ 122 000 por mes) y solo
 7.3 de cada 100 figuran como recuperados, con diferencias grandes entre operadoras. El pipeline
@@ -96,6 +96,16 @@ Para usar HDFS: `export OSIPTEL_LAKE_URI=hdfs:///user/grupo11/osiptel` antes de 
 
 El mismo código corre en AWS (us-east-2) con tres buckets S3, una EC2 y Athena. Pasos, scripts y límites: [`nube/README_NUBE.md`](nube/README_NUBE.md). Variables: `OSIPTEL_S3_BRONZE`, `OSIPTEL_S3_SILVER`, `OSIPTEL_S3_GOLD`; sin ellas todo sigue local. Intermediario entre fuentes y Bronze: `python src/streaming_bronze.py [--continuo] [--procesar]`. Diagrama: `docs/diagramas/despliegue_aws.png`.
 
+**Orquestación por eventos, monitoreo y gobernanza** (desplegado y probado el 28/11/2026):
+
+1. Un archivo nuevo en `bronze/raw/` genera un evento de S3 que recibe **EventBridge**.
+2. Una función **Lambda** enciende la EC2 solo si está detenida.
+3. Al arrancar, un servicio de **systemd** ejecuta `nube/corrida_automatica.sh`: dos pasadas de `streaming_bronze.py --procesar` y el pipeline incremental.
+4. El log de la corrida va a **CloudWatch Logs** (`/osiptel-g11/corridas`). Si hay un fallo, una alarma avisa por correo con **SNS**.
+5. La EC2 se apaga sola al terminar (salvo que haya una sesión de Session Manager abierta), así que solo se paga mientras procesa.
+
+Gobernanza: rol de IAM sin claves en la instancia, catálogo en Glue Data Catalog, huella SHA-256 por archivo, cuarentena de datos inválidos, alerta de presupuesto en AWS Budgets y historial de auditoría en CloudTrail (90 días). Límite conocido: no gestiona dependencias entre tareas (Step Functions o Airflow quedan como evolución). Detalle y scripts: [`nube/README_NUBE.md`](nube/README_NUBE.md).
+
 ## 4. Resultados principales (corrida del 06/11/2026, VM Debian 12 · 4 vCPU · 6.7 GB RAM)
 
 | Resultado | Valor | Evidencia |
@@ -104,7 +114,7 @@ El mismo código corre en AWS (us-east-2) con tres buckets S3, una EC2 y Athena.
 | Pronóstico a 1 mes (Gradient Boosting) | MAPE 6.10 % · MAE 1 708 (−12.7 % vs. ingenuo) | `docs/evidencia/modelo_metricas.json` |
 | Escalabilidad con Spark | 300× (82.8 M filas) en 858 s con ≤ 5.1 GB de RAM | `docs/evidencia/escalabilidad.json` |
 | Punto de quiebre en memoria (pandas) | completa 100× (27.6 M); MemoryError a 150× (41.4 M) | `docs/evidencia/escalabilidad_pandas.json` |
-| Prioridad de supervisión | Movistar (5.0) y Entel (6.4) bajo la mediana de recuperación (7.7) | `docs/index.html` |
+| Prioridad de supervisión (últimos 12 meses) | Movistar (5.0) y Entel (6.4) bajo la mediana de recuperación (7.7) | `docs/index.html` |
 
 ## 5. Tablas analíticas y tablero (capa de consumo)
 
@@ -168,6 +178,13 @@ docs/evidencia/                                 manifiesto, calidad, corrida, mo
 | `src/benchmark_pandas.py` | mismo pipeline en pandas (en memoria) para medir el punto de quiebre de una sola máquina |
 | `src/graficar_benchmark.py` | figuras de rendimiento (§3.6 y §3.7) |
 | `legacy/` | versión 1 (informe parcial), conservada por trazabilidad; incluye la corrida de los históricos 2012–2015 |
+
+## 7b. Documentación adicional
+
+- [`docs/diccionario_datos.md`](docs/diccionario_datos.md): campos de cada fuente.
+- [`docs/ingesta_y_gold.md`](docs/ingesta_y_gold.md): conversión de XLSX a CSV, SHA-256 y tablas de GOLD (claves y tipo de JOIN).
+- [`docs/reproducir_benchmark.md`](docs/reproducir_benchmark.md): cómo reproducir la optimización y la escalabilidad.
+- [`docs/guion_demostracion.md`](docs/guion_demostracion.md): guion de la demostración y preguntas probables.
 
 ## 8. Seguridad y ética
 
