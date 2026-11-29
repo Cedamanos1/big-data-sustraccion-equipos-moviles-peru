@@ -235,7 +235,8 @@ def despliegue_aws():
            ("Costos", "AWS Budgets (USD 5 al mes)", "alerta al 80 %", ["bud"])]
     for i, (t, l1, l2, ic) in enumerate(gob):
         L.nodo(f"g{i}", X0 + 8 + i*(gw + gg), 604, gw, 116, [t, l1, l2], "nube", fs=15, ico=ic)
-    L.texto(W/2, 752, "Común: EC2 m7i-flex.large (Amazon Linux 2023 · 2 vCPU · 8 GB) · buckets S3 cifrados (SSE-S3), sin acceso público · todo en us-east-2.", 16, anchor="middle")
+    comun = "Común: EC2 m7i-flex.large (Amazon Linux 2023 · 2 vCPU · 8 GB) · buckets S3 cifrados (SSE-S3), sin acceso público · todo en us-east-2."
+    L.texto(W/2, 752, comun, 16, anchor="middle")
     L.caja(X0-8, 776, W-2*X0+16, 44, None, dashed=True, fill="#fffdf5", stroke="#b08900")
     L.texto(W/2, 804, "Evolución (no implementada): Kafka o Kinesis si la fuente emitiera eventos · Glue o EMR Serverless · Step Functions o Airflow para flujos con dependencias · KMS con claves propias.", 16, anchor="middle", color="#7a5c00")
     L.texto(W - X0, 832, "Íconos: AWS Architecture Icons, Apache Spark, Python y GitHub (logos de sus respectivos titulares).", 12, anchor="end", color="#7a7a74")
