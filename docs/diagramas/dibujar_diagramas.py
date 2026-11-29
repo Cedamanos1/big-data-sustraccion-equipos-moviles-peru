@@ -1,6 +1,17 @@
 # Dibuja los dos diagramas del informe en SVG (control total del tamaño de texto) y los exporta a PNG.
-import sys
+import base64, os, sys
 sys.path.insert(0, "/home/claude/entrega/diagramas")
+ICON_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "iconos")   # íconos oficiales de AWS (Architecture Icons) y logos de Spark, Python y GitHub
+
+
+def icono_uri(clave):
+    """Íconos incrustados como data URI para que el SVG sea autocontenido."""
+    for ext, mime in (("svg", "image/svg+xml"), ("png", "image/png")):
+        f = os.path.join(ICON_DIR, f"{clave}.{ext}")
+        if os.path.exists(f):
+            return f"data:{mime};base64," + base64.b64encode(open(f, "rb").read()).decode()
+    raise FileNotFoundError(clave)
+
 C = dict(fuente=("#eaf2fd", "#2a78d6"), dato=("#fff4e5", "#eb6834"), proc=("#f1ecfa", "#7a5bbf"),
          uso=("#eaf7ee", "#2f9e5b"), nube=("#f4f4f2", "#52514e"))
 DEFS = ('<defs><marker id="ah" markerWidth="9" markerHeight="9" refX="8" refY="4.5" orient="auto"><path d="M0,0 L9,4.5 L0,9 z" fill="#3b3b38"/></marker>'
@@ -17,11 +28,19 @@ class Lienzo:
         if titulo:
             self.o.append(f'<text x="{x + w/2}" y="{y + 27}" text-anchor="middle" font-size="{fs}" font-weight="700" fill="#1f3a5f">{titulo}</text>')
 
-    def nodo(self, k, x, y, w, h, lineas, tipo, dashed=False, fs=19):
-        f, s = C[tipo]
+    def nodo(self, k, x, y, w, h, lineas, tipo, dashed=False, fs=19, ico=None):
+        f, st = C[tipo]
         d = ' stroke-dasharray="6 4"' if dashed else ""
-        self.o.append(f'<rect x="{x}" y="{y}" width="{w}" height="{h}" rx="8" fill="{f}" stroke="{s}" stroke-width="1.8"{d}/>')
-        n = len(lineas); lh = fs + 5; y0 = y + h/2 - (n - 1) * lh/2 + fs*0.34
+        self.o.append(f'<rect x="{x}" y="{y}" width="{w}" height="{h}" rx="8" fill="{f}" stroke="{st}" stroke-width="1.8"{d}/>')
+        n = len(lineas); lh = fs + 5
+        if ico:                                   # ícono(s) arriba, centrados; el texto ocupa el resto de la caja
+            sz = 36; sep = 8; tot = len(ico)*sz + (len(ico) - 1)*sep; x0 = x + (w - tot)/2
+            for i, c in enumerate(ico):
+                self.o.append(f'<image x="{x0 + i*(sz + sep)}" y="{y + 8}" width="{sz}" height="{sz}" xlink:href="{icono_uri(c)}"/>')
+            ztop, zbot = y + 8 + sz + 4, y + h - 6
+        else:
+            ztop, zbot = y, y + h
+        y0 = (ztop + zbot)/2 - (n - 1) * lh/2 + fs*0.34
         for i, t in enumerate(lineas):
             self.o.append(f'<text x="{x + w/2}" y="{y0 + i*lh}" text-anchor="middle" font-size="{fs}" font-weight="{700 if i == 0 else 400}" fill="#0b0b0b">{t}</text>')
         self.n[k] = (x, y, w, h)
@@ -45,7 +64,7 @@ class Lienzo:
         self.o.append(f'<text x="{x}" y="{y}" text-anchor="{anchor}" font-size="{fs}" fill="{color}" font-weight="{700 if bold else 400}">{t}</text>')
 
     def guardar(self, nombre):
-        svg = (f'<svg xmlns="http://www.w3.org/2000/svg" width="{self.W}" height="{self.H}" viewBox="0 0 {self.W} {self.H}" '
+        svg = (f'<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="{self.W}" height="{self.H}" viewBox="0 0 {self.W} {self.H}" '
                f'font-family="Calibri, Carlito, Arial, sans-serif">{DEFS}<rect width="{self.W}" height="{self.H}" fill="white"/>' + "".join(self.o) + "</svg>")
         open(f"/home/claude/entrega/diagramas/{nombre}.svg", "w", encoding="utf-8").write(svg)
         open(f"/home/claude/entrega/diagramas/{nombre}.html", "w", encoding="utf-8").write(f'<html><body style="margin:0">{svg}</body></html>')
@@ -155,70 +174,72 @@ def despliegue():
 
 def despliegue_aws():
     """Despliegue implementado en AWS (us-east-2): mismas capas de la arquitectura, con el intermediario de cada conexión."""
-    NW, NH, GAP, X0 = 190, 112, 32, 18
+    NW, NH, GAP, X0 = 190, 126, 32, 18
     cx = [X0 + i*(NW + GAP) for i in range(9)]
     W = cx[-1] + NW + X0
-    L = Lienzo(W, 780)
-    L.caja(X0-8, 12, W-2*X0+16, 692, "Despliegue en AWS (us-east-2) · cada conexión (1 a 8) pasa por un intermediario", fill="#f7f7f5", stroke="#9a9a94", fs=20)
+    L = Lienzo(W, 840)
+    L.caja(X0-8, 12, W-2*X0+16, 750, "Despliegue en AWS (us-east-2) · cada conexión (1 a 8) pasa por un intermediario", fill="#f7f7f5", stroke="#9a9a94", fs=20)
     tit = ["FUENTES", "INTERMEDIARIO", "BRONZE", "INTERMEDIARIO", "SILVER", "INTERMEDIARIO", "GOLD", "INTERMEDIARIO", "CONSUMO"]
     for i, t in enumerate(tit):
         L.texto(cx[i] + NW/2, 68, t, 15, anchor="middle", color="#7a7a74", bold=True)
-    y1, y2 = 84, 262
-    def n(k, i, y, l, t):
-        L.nodo(k, cx[i], y, NW, NH, l, t, fs=17)
+    y1, y2 = 82, 250
+    def n(k, i, y, l, t, ico=None):
+        L.nodo(k, cx[i], y, NW, NH, l, t, fs=17, ico=ico)
     n("f", 0, y1, ["Portal OSIPTEL", "(externo)", "descarga y carga a S3"], "fuente")
-    n("i1", 1, y1, ["Spark Structured", "Streaming (EC2)", "streaming_bronze.py"], "proc")
-    n("br", 2, y1, ["Amazon S3 · bronze", "raw/ originales", "archivos_llegados"], "dato")
-    n("i2", 3, y1, ["PySpark 3.5.1", "transform.py (EC2)", "lee/escribe s3a://"], "proc")
-    n("si", 4, y1, ["Amazon S3 · silver", "Parquet + Snappy"], "dato")
-    n("i3", 5, y1, ["PySpark (EC2)", "gold.py", "hechos y dimensiones"], "proc")
-    n("go", 6, y1, ["Amazon S3 · gold", "Parquet + Snappy"], "dato")
-    n("i4", 7, y1, ["Amazon Athena", "+ Glue Data Catalog", "athena_ddl.py"], "proc")
+    n("i1", 1, y1, ["Spark Structured", "Streaming (EC2)", "streaming_bronze.py"], "proc", ["spark"])
+    n("br", 2, y1, ["Amazon S3 · bronze", "raw/ originales", "archivos_llegados"], "dato", ["s3"])
+    n("i2", 3, y1, ["PySpark 3.5.1", "transform.py (EC2)", "lee/escribe s3a://"], "proc", ["spark"])
+    n("si", 4, y1, ["Amazon S3 · silver", "Parquet + Snappy"], "dato", ["s3"])
+    n("i3", 5, y1, ["PySpark (EC2)", "gold.py", "hechos y dimensiones"], "proc", ["spark"])
+    n("go", 6, y1, ["Amazon S3 · gold", "Parquet + Snappy"], "dato", ["s3"])
+    n("i4", 7, y1, ["Amazon Athena", "+ Glue Data Catalog", "athena_ddl.py"], "proc", ["athena", "glue"])
     n("co", 8, y1, ["Consulta SQL", "(Athena)", "usuario: DFI"], "uso")
-    n("cr", 1, y2, ["Checkpoint", "S3 _checkpoints/", "(qué archivos ya vio)"], "dato")
-    n("bi", 3, y2, ["Bitácora", "_control/cargas", "escrita por incremental.py"], "dato")
-    n("q", 4, y2, ["QUARANTINE", "quarantine/", "(bucket silver)"], "dato")
-    n("mo", 6, y2, ["Modelo exportado", "modelo.py · joblib", "S3 gold/evidencia/"], "proc")
-    n("ta", 8, y2, ["Tablero HTML", "S3 gold/consumo/", "URL prefirmada"], "uso")
-    for a, b in [("f", "i1"), ("i1", "br"), ("br", "i2"), ("i2", "si"), ("si", "i3"), ("i3", "go"), ("go", "i4"), ("i4", "co")]:
-        L.flecha(a, b)
+    n("cr", 1, y2, ["Checkpoint", "S3 _checkpoints/", "(qué archivos ya vio)"], "dato", ["s3"])
+    n("bi", 3, y2, ["Bitácora", "_control/cargas", "escrita por incremental.py"], "dato", ["s3"])
+    n("q", 4, y2, ["QUARANTINE", "quarantine/", "(bucket silver)"], "dato", ["s3"])
+    n("mo", 6, y2, ["Modelo exportado", "modelo.py · joblib", "S3 gold/evidencia/"], "proc", ["python"])
+    n("ta", 8, y2, ["Tablero HTML", "S3 gold/consumo/", "URL prefirmada"], "uso", ["s3"])
+    for a_, b_ in [("f", "i1"), ("i1", "br"), ("br", "i2"), ("i2", "si"), ("si", "i3"), ("i3", "go"), ("go", "i4"), ("i4", "co")]:
+        L.flecha(a_, b_)
     L.flecha("i1", "cr", ("b", "t"), both=True); L.flecha("i2", "bi", ("b", "t")); L.flecha("si", "q", ("b", "t"))
     L.flecha("go", "mo", ("b", "t"), both=True); L.flecha("co", "ta", ("b", "t"))
     for k in range(8):  # número de cada conexión, sobre la flecha
         L.texto(cx[k] + NW + GAP/2, y1 + NH/2 - 12, str(k + 1), 15, anchor="middle", color="#1f3a5f", bold=True)
     # --- orquestación por eventos y monitoreo
-    L.caja(X0, 388, W - 2*X0, 130, None, dashed=False, fill="#fbfbfa", stroke="#9a9a94")
-    L.texto(W/2, 414, "ORQUESTACIÓN POR EVENTOS: un archivo nuevo en bronze/raw/ enciende la EC2, corre el pipeline y la apaga", 17, anchor="middle", color="#1f3a5f", bold=True)
-    yo = 430
-    def o(k, i, l, t):
-        L.nodo(k, cx[i], yo, NW, 80, l, t, fs=16)
-    o("o1", 0, ["S3 bronze/raw/", "archivo nuevo"], "dato")
-    o("o2", 1, ["Amazon EventBridge", "regla Object Created"], "proc")
-    o("o3", 2, ["AWS Lambda", "enciende la EC2"], "proc")
-    o("o4", 3, ["EC2 + systemd", "corrida_automatica.sh", "se apaga sola"], "proc")
-    o("o5", 4, ["CloudWatch Logs", "/osiptel-g11/corridas"], "proc")
-    o("o6", 5, ["Alarma CloudWatch", "+ SNS (correo)"], "proc")
+    L.caja(X0, 394, W - 2*X0, 160, None, fill="#fbfbfa", stroke="#9a9a94")
+    L.texto(W/2, 420, "ORQUESTACIÓN POR EVENTOS: un archivo nuevo en bronze/raw/ enciende la EC2, corre el pipeline y la apaga", 17, anchor="middle", color="#1f3a5f", bold=True)
+    yo, ho = 430, 116
+    def o(k, i, l, t, ico):
+        L.nodo(k, cx[i], yo, NW, ho, l, t, fs=16, ico=ico)
+    o("o1", 0, ["S3 bronze/raw/", "archivo nuevo"], "dato", ["s3"])
+    o("o2", 1, ["Amazon EventBridge", "regla Object Created"], "proc", ["eventbridge"])
+    o("o3", 2, ["AWS Lambda", "enciende la EC2"], "proc", ["lambda"])
+    o("o4", 3, ["EC2 + systemd", "corrida_automatica.sh", "se apaga sola"], "proc", ["ec2"])
+    o("o5", 4, ["CloudWatch Logs", "/osiptel-g11/corridas"], "proc", ["cw"])
+    o("o6", 5, ["Alarma CloudWatch", "+ SNS (correo)"], "proc", ["cw", "sns"])
     for a_, b_ in [("o1", "o2"), ("o2", "o3"), ("o3", "o4"), ("o4", "o5"), ("o5", "o6")]:
         L.flecha(a_, b_)
     for i, t in enumerate(["Sin servidor 24/7: la EC2 solo", "corre mientras procesa y se", "apaga sola al terminar."]):
-        L.texto(cx[6] + 8, yo + 24 + i*22, t, 16, color="#52514e")
+        L.texto(cx[6] + 8, yo + 40 + i*22, t, 16, color="#52514e")
+    L.nodo("gh", cx[8], yo, NW, ho, ["GitHub", "código · Actions · Pages"], "fuente", fs=16, ico=["github"])
     # --- gobernanza, seguridad y monitoreo (transversal)
-    L.caja(X0, 532, W - 2*X0, 140, None, dashed=False, fill="#f5f8fc", stroke="#2a78d6")
-    L.texto(W/2, 558, "GOBERNANZA, SEGURIDAD Y MONITOREO (transversal a todas las capas)", 17, anchor="middle", color="#1f3a5f", bold=True)
+    L.caja(X0, 568, W - 2*X0, 162, None, fill="#f5f8fc", stroke="#2a78d6")
+    L.texto(W/2, 594, "GOBERNANZA, SEGURIDAD Y MONITOREO (transversal a todas las capas)", 17, anchor="middle", color="#1f3a5f", bold=True)
     gw = 252; gg = (W - 2*X0 - 16 - 7*gw)/6
-    gob = [("Identidades", "Rol IAM · sin llaves ni secretos", "Session Manager (sin puertos)"),
-           ("Catálogo", "Glue Data Catalog", "9 tablas · db osiptel_gold"),
-           ("Linaje", "SHA-256 + archivos_llegados", "manifiesto y bitácora de cargas"),
-           ("Calidad", "reglas de normalización", "QUARANTINE con su motivo"),
-           ("Observabilidad", "CloudWatch Logs + alarma", "aviso por correo (SNS)"),
-           ("Auditoría", "CloudTrail (historial 90 días)", "versionado en bronze"),
-           ("Costos", "AWS Budgets (USD 5 al mes)", "alerta al 80 %")]
-    for i, (t, l1, l2) in enumerate(gob):
-        L.nodo(f"g{i}", X0 + 8 + i*(gw + gg), 574, gw, 84, [t, l1, l2], "nube", fs=15)
-    L.texto(W/2, 696, "Común: EC2 m7i-flex.large (Amazon Linux 2023 · 2 vCPU · 8 GB) · buckets S3 cifrados (SSE-S3), sin acceso público · todo en us-east-2.", 16, anchor="middle")
-    L.caja(X0-8, 716, W-2*X0+16, 44, None, dashed=True, fill="#fffdf5", stroke="#b08900")
-    L.texto(W/2, 744, "Evolución (no implementada): Kafka o Kinesis si la fuente emitiera eventos · Glue o EMR Serverless · Step Functions o Airflow para flujos con dependencias · KMS con claves propias.", 16, anchor="middle", color="#7a5c00")
-    L.H = 774
+    gob = [("Identidades", "Rol IAM · sin llaves ni secretos", "Session Manager (sin puertos)", ["iam", "ssm"]),
+           ("Catálogo", "Glue Data Catalog", "9 tablas · db osiptel_gold", ["glue"]),
+           ("Linaje", "SHA-256 + archivos_llegados", "manifiesto y bitácora de cargas", ["s3"]),
+           ("Calidad", "reglas de normalización", "QUARANTINE con su motivo", ["spark"]),
+           ("Observabilidad", "CloudWatch Logs + alarma", "aviso por correo (SNS)", ["cw"]),
+           ("Auditoría", "CloudTrail (historial 90 días)", "versionado en bronze", ["ct"]),
+           ("Costos", "AWS Budgets (USD 5 al mes)", "alerta al 80 %", ["bud"])]
+    for i, (t, l1, l2, ic) in enumerate(gob):
+        L.nodo(f"g{i}", X0 + 8 + i*(gw + gg), 604, gw, 116, [t, l1, l2], "nube", fs=15, ico=ic)
+    L.texto(W/2, 752, "Común: EC2 m7i-flex.large (Amazon Linux 2023 · 2 vCPU · 8 GB) · buckets S3 cifrados (SSE-S3), sin acceso público · todo en us-east-2.", 16, anchor="middle")
+    L.caja(X0-8, 776, W-2*X0+16, 44, None, dashed=True, fill="#fffdf5", stroke="#b08900")
+    L.texto(W/2, 804, "Evolución (no implementada): Kafka o Kinesis si la fuente emitiera eventos · Glue o EMR Serverless · Step Functions o Airflow para flujos con dependencias · KMS con claves propias.", 16, anchor="middle", color="#7a5c00")
+    L.texto(W - X0, 832, "Íconos: AWS Architecture Icons, Apache Spark, Python y GitHub (logos de sus respectivos titulares).", 12, anchor="end", color="#7a7a74")
+    L.H = 840
     L.guardar("despliegue_aws")
 
 
