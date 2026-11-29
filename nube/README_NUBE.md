@@ -1,8 +1,8 @@
 # Despliegue en AWS (us-east-2) — guía paso a paso
 
-Estado: **código listo, pendiente de ejecutar en la cuenta**. Lo que se dibuje en el informe debe ser lo que aquí se ejecute y se capture.
+Estado: **desplegado y verificado en la cuenta el 28/11/2026** (pipeline completo, incremental, Athena, tablero y orquestación por eventos). Lo que se dibuja en el informe es lo que aquí se ejecutó y se capturó.
 
-Arquitectura: ver `docs/diagramas/despliegue_nube_borrador.png`. Un bucket S3 por zona (bronze, silver, gold), una EC2 `m7i-flex.large`
+Arquitectura: ver `docs/diagramas/despliegue_aws.png`. Un bucket S3 por zona (bronze, silver, gold), una EC2 `m7i-flex.large`
 (2 vCPU, 8 GB; la más grande que permite el plan gratuito) con rol de IAM, Athena + Glue Data Catalog para consultar GOLD.
 
 | Conexión | Intermediario | Script |

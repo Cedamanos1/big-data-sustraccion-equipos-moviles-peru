@@ -158,8 +158,8 @@ def despliegue_aws():
     NW, NH, GAP, X0 = 190, 112, 32, 18
     cx = [X0 + i*(NW + GAP) for i in range(9)]
     W = cx[-1] + NW + X0
-    L = Lienzo(W, 520)
-    L.caja(X0-8, 12, W-2*X0+16, 440, "Despliegue en AWS (us-east-2) · cada conexión (1 a 8) pasa por un intermediario", fill="#f7f7f5", stroke="#9a9a94", fs=20)
+    L = Lienzo(W, 780)
+    L.caja(X0-8, 12, W-2*X0+16, 692, "Despliegue en AWS (us-east-2) · cada conexión (1 a 8) pasa por un intermediario", fill="#f7f7f5", stroke="#9a9a94", fs=20)
     tit = ["FUENTES", "INTERMEDIARIO", "BRONZE", "INTERMEDIARIO", "SILVER", "INTERMEDIARIO", "GOLD", "INTERMEDIARIO", "CONSUMO"]
     for i, t in enumerate(tit):
         L.texto(cx[i] + NW/2, 68, t, 15, anchor="middle", color="#7a7a74", bold=True)
@@ -186,10 +186,39 @@ def despliegue_aws():
     L.flecha("go", "mo", ("b", "t"), both=True); L.flecha("co", "ta", ("b", "t"))
     for k in range(8):  # número de cada conexión, sobre la flecha
         L.texto(cx[k] + NW + GAP/2, y1 + NH/2 - 12, str(k + 1), 15, anchor="middle", color="#1f3a5f", bold=True)
-    L.texto(W/2, 412, "Común: EC2 m7i-flex.large (Amazon Linux 2023 · 2 vCPU · 8 GB), acceso por Session Manager, rol de IAM sin claves · buckets cifrados (SSE-S3), sin acceso público · alerta de presupuesto.", 16, anchor="middle")
-    L.caja(X0-8, 466, W-2*X0+16, 44, None, dashed=True, fill="#fffdf5", stroke="#b08900")
-    L.texto(W/2, 494, "Evolución (no implementada): Kafka o Kinesis como productor continuo si la fuente emitiera eventos · Glue o EMR Serverless · EventBridge para disparar el stream.", 16, anchor="middle", color="#7a5c00")
-    L.H = 524
+    # --- orquestación por eventos y monitoreo
+    L.caja(X0, 388, W - 2*X0, 130, None, dashed=False, fill="#fbfbfa", stroke="#9a9a94")
+    L.texto(W/2, 414, "ORQUESTACIÓN POR EVENTOS: un archivo nuevo en bronze/raw/ enciende la EC2, corre el pipeline y la apaga", 17, anchor="middle", color="#1f3a5f", bold=True)
+    yo = 430
+    def o(k, i, l, t):
+        L.nodo(k, cx[i], yo, NW, 80, l, t, fs=16)
+    o("o1", 0, ["S3 bronze/raw/", "archivo nuevo"], "dato")
+    o("o2", 1, ["Amazon EventBridge", "regla Object Created"], "proc")
+    o("o3", 2, ["AWS Lambda", "enciende la EC2"], "proc")
+    o("o4", 3, ["EC2 + systemd", "corrida_automatica.sh", "se apaga sola"], "proc")
+    o("o5", 4, ["CloudWatch Logs", "/osiptel-g11/corridas"], "proc")
+    o("o6", 5, ["Alarma CloudWatch", "+ SNS (correo)"], "proc")
+    for a_, b_ in [("o1", "o2"), ("o2", "o3"), ("o3", "o4"), ("o4", "o5"), ("o5", "o6")]:
+        L.flecha(a_, b_)
+    for i, t in enumerate(["Sin servidor 24/7: la EC2 solo", "corre mientras procesa y se", "apaga sola al terminar."]):
+        L.texto(cx[6] + 8, yo + 24 + i*22, t, 16, color="#52514e")
+    # --- gobernanza, seguridad y monitoreo (transversal)
+    L.caja(X0, 532, W - 2*X0, 140, None, dashed=False, fill="#f5f8fc", stroke="#2a78d6")
+    L.texto(W/2, 558, "GOBERNANZA, SEGURIDAD Y MONITOREO (transversal a todas las capas)", 17, anchor="middle", color="#1f3a5f", bold=True)
+    gw = 252; gg = (W - 2*X0 - 16 - 7*gw)/6
+    gob = [("Identidades", "Rol IAM · sin llaves ni secretos", "Session Manager (sin puertos)"),
+           ("Catálogo", "Glue Data Catalog", "9 tablas · db osiptel_gold"),
+           ("Linaje", "SHA-256 + archivos_llegados", "manifiesto y bitácora de cargas"),
+           ("Calidad", "reglas de normalización", "QUARANTINE con su motivo"),
+           ("Observabilidad", "CloudWatch Logs + alarma", "aviso por correo (SNS)"),
+           ("Auditoría", "CloudTrail (historial 90 días)", "versionado en bronze"),
+           ("Costos", "AWS Budgets (USD 5 al mes)", "alerta al 80 %")]
+    for i, (t, l1, l2) in enumerate(gob):
+        L.nodo(f"g{i}", X0 + 8 + i*(gw + gg), 574, gw, 84, [t, l1, l2], "nube", fs=15)
+    L.texto(W/2, 696, "Común: EC2 m7i-flex.large (Amazon Linux 2023 · 2 vCPU · 8 GB) · buckets S3 cifrados (SSE-S3), sin acceso público · todo en us-east-2.", 16, anchor="middle")
+    L.caja(X0-8, 716, W-2*X0+16, 44, None, dashed=True, fill="#fffdf5", stroke="#b08900")
+    L.texto(W/2, 744, "Evolución (no implementada): Kafka o Kinesis si la fuente emitiera eventos · Glue o EMR Serverless · Step Functions o Airflow para flujos con dependencias · KMS con claves propias.", 16, anchor="middle", color="#7a5c00")
+    L.H = 774
     L.guardar("despliegue_aws")
 
 
