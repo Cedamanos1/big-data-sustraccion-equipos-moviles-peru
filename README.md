@@ -106,6 +106,21 @@ El mismo código corre en AWS (us-east-2) con tres buckets S3, una EC2 y Athena.
 
 Gobernanza: rol de IAM sin claves en la instancia, catálogo en Glue Data Catalog, huella SHA-256 por archivo, cuarentena de datos inválidos, alerta de presupuesto en AWS Budgets y historial de auditoría en CloudTrail (90 días). Límite conocido: no gestiona dependencias entre tareas (Step Functions o Airflow quedan como evolución). Detalle y scripts: [`nube/README_NUBE.md`](nube/README_NUBE.md).
 
+### Reproducir en la nube (AWS)
+
+1. Consola de EC2 → instancia `osiptel-g11` → **Iniciar** → **Conectar** → **Administrador de sesiones** (sin claves ni puertos abiertos).
+2. En la sesión:
+
+```bash
+cd ~/proyecto && . .venv/bin/activate
+python src/streaming_bronze.py --procesar   # detecta archivos nuevos en bronze/raw/ y corre el pipeline incremental
+python src/pipeline.py --estado             # bitácora de cargas y contenido de cada capa
+```
+
+3. Consultar GOLD en Athena (base `osiptel_gold`, por ejemplo `SELECT * FROM gold_operadora_mes LIMIT 10;`) y ver el tablero con `python src/nube.py url-tablero` (URL prefirmada de 1 hora; el bucket sigue privado).
+
+Si no hay archivos nuevos, el pipeline lo informa ("sin datos nuevos") y conserva la evidencia de la corrida completa (276 008 registros; pronóstico de febrero de 2026: 111 810). Para una carga completa desde cero: `python src/pipeline.py --completa` (≈ 3.5 min en AWS).
+
 ## 4. Resultados principales (corrida del 06/11/2026, VM Debian 12 · 4 vCPU · 6.7 GB RAM)
 
 | Resultado | Valor | Evidencia |
